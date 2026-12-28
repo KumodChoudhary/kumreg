@@ -69,8 +69,13 @@
         <div class="item-block">
           <div class="item-no">क.2</div>
           <div class="item-body">
+            <!-- प्रारंभिक संकेत: जब तक प्रांत न चुना हो -->
+            <div class="field-grid" id="hint_grid">
+              <div class="mode-note note-hint">☝️ पहले ऊपर प्रांत (दिल्ली / अन्य) चुनें — उसी के अनुसार यहाँ खाने खुलेंगे।</div>
+            </div>
             <!-- दिल्ली: सूची से कैस्केडिंग ड्रॉपडाउन -->
-            <div class="field-grid" id="pick_grid">
+            <div class="field-grid hidden" id="pick_grid">
+              <div class="mode-note note-delhi">✅ केवल दिल्ली प्रांत के लिए लागू — संभाग, जिला एवं आचार्य <b>सूची से चुनें</b></div>
               <div class="field">
                 <span class="f-label">संभाग <span class="req">*</span></span>
                 <select name="sambhag" id="f_sambhag" required>
@@ -92,6 +97,7 @@
             </div>
             <!-- अन्य प्रांत: मुक्त-पाठ खाने (मैपिंग लागू नहीं) -->
             <div class="field-grid hidden" id="manual_grid">
+              <div class="mode-note note-other">✍️ केवल अन्य प्रांतों के लिए लागू — संभाग, जिला एवं आचार्य <b>स्वयं लिखें</b></div>
               <div class="field">
                 <span class="f-label">संभाग (लिखें) <span class="req">*</span></span>
                 <input type="text" id="m_sambhag" name="sambhag" placeholder="अपने संभाग का नाम लिखें" disabled>
@@ -187,6 +193,7 @@ selJ.addEventListener('change', () => {
 const prantOtherField = document.getElementById('f_prant_other');
 const pickGrid = document.getElementById('pick_grid');
 const manualGrid = document.getElementById('manual_grid');
+const hintGrid = document.getElementById('hint_grid');
 const manualInputs = ['m_sambhag', 'm_jila', 'm_acharya'].map(id => document.getElementById(id));
 function syncPrantOther(){
   const any = document.querySelector('input[name="prant"]:checked');
@@ -197,7 +204,8 @@ function syncPrantOther(){
   const inp = prantOtherField.querySelector('input');
   if (!isOther && inp.value) inp.value = '';
   if (isOther) inp.required = true; else inp.removeAttribute('required');
-  // क.2: दिल्ली → सूची ड्रॉपडाउन, अन्य → मुक्त-पाठ (disabled खाने सबमिट नहीं होते)
+  // क.2: तीन-स्थिति — संकेत / दिल्ली-सूची / अन्य-मुक्तपाठ (एक समय पर एक ही)
+  hintGrid.classList.toggle('hidden', isDelhi || isOther);
   pickGrid.classList.toggle('hidden', !isDelhi);
   manualGrid.classList.toggle('hidden', !isOther);
   if (isDelhi){
