@@ -20,12 +20,6 @@
         <div class="hero-badge">🙏 {{ site }}</div>
       {% endif %}
     </div>
-    <nav class="topnav">
-      <a href="{{ url_for('index') }}">🏠 सभी फॉर्म</a>
-      {% for k, t in others %}
-      <a href="{{ url_for('form_page', survey=k) }}">⇄ {{ t }}</a>
-      {% endfor %}
-    </nav>
     <h1>{{ title }}</h1>
     <p>{{ desc }}</p>
   </div>
@@ -45,7 +39,7 @@
 
       <!-- ============ क. क्षेत्र चयन (सूची से) ============ -->
       <section class="section-card">
-        <div class="sec-title">क. क्षेत्र चुनें (सूची से)</div>
+        <div class="sec-title">क. चयन करें</div>
 
         <div class="item-block">
           <div class="item-no">क.1</div>
@@ -137,11 +131,9 @@
       </section>
 
       <button type="submit" class="btn-primary btn-big">पंजीकरण करें ➤</button>
-      <p class="privacy-note">🔒 किसी ईमेल या खाते की ज़रूरत नहीं — आपका विवरण सुरक्षित रहता है।</p>
     </form>
   </div>
 
-  <footer class="form-footer">⚡ {{ site }} · सभी पंजीकरण स्वतः दर्ज होते हैं</footer>
 
 <script>
 const MAPPING = {{ mapping_json | safe }};
