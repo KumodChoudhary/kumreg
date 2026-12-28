@@ -1,0 +1,15 @@
+# Render ब्लूप्रिंट — कुंभ पंजीकरण फॉर्म - 2027 (स्टैंडअलोन प्रोजेक्ट)
+services:
+  - type: web
+    name: kumbh-panjikaran-2027
+    runtime: python
+    plan: free
+    buildCommand: pip install -r requirements.txt
+    startCommand: gunicorn -w 2 -b 0.0.0.0:$PORT app:app
+    envVars:
+      - key: SECRET_KEY
+        generateValue: true
+      - key: ADMIN_PASSWORD
+        value: admin123      # ← डिप्लॉय के तुरंत बाद बदलें (पुरानी साइट से अलग पासवर्ड!)
+      - key: DATABASE_URL
+        sync: false          # ← इस प्रोजेक्ट के अपने Neon PostgreSQL का URL (पुरानी साइट से अलग DB)
