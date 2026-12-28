@@ -292,12 +292,15 @@ def submit(survey):
 
     # ---------- कुंभ पंजीकरण की विशेष जाँच ----------
     if survey == "kumbh":
-        sb, jl, ac = payload.get("sambhag", ""), payload.get("jila", ""), payload.get("acharya", "")
-        if sb not in KUMBH_MAPPING \
-                or jl not in KUMBH_MAPPING.get(sb, {}) \
-                or ac not in KUMBH_MAPPING.get(sb, {}).get(jl, []):
-            flash("कृपया संभाग, जिला एवं आचार्य सूची से ही चुनें।", "error")
-            return redirect(url_for("form_page", survey=survey))
+        # मैपिंग-जाँच केवल दिल्ली प्रांत के लिए — "अन्य" प्रांत में
+        # संभाग/जिला/आचार्य मुक्त-पाठ होते हैं (required-जाँच ऊपर हो चुकी)
+        if payload.get("prant") == "दिल्ली":
+            sb, jl, ac = payload.get("sambhag", ""), payload.get("jila", ""), payload.get("acharya", "")
+            if sb not in KUMBH_MAPPING \
+                    or jl not in KUMBH_MAPPING.get(sb, {}) \
+                    or ac not in KUMBH_MAPPING.get(sb, {}).get(jl, []):
+                flash("कृपया संभाग, जिला एवं आचार्य सूची से ही चुनें।", "error")
+                return redirect(url_for("form_page", survey=survey))
         if payload.get("pad") not in KUMBH_PAD:
             flash("कृपया पद सूची से चुनें।", "error")
             return redirect(url_for("form_page", survey=survey))
