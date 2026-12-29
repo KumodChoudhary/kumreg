@@ -96,7 +96,7 @@ selS.addEventListener('change', () => {
 });
 selJ.addEventListener('change', () => {
   const sb = selS.value, jl = selJ.value;
-  fillOptions(selA, jl ? ((MAPPING[sb] || {})[jl] || []) : [],
+  fillOptions(selA, jl ? Object.keys(((MAPPING[sb] || {})[jl] || {})) : [],
               jl ? '— आचार्य चुनें —' : '— पहले जिला चुनें —', !!jl);
 });
 document.getElementById('dlForm').addEventListener('submit', function(e){

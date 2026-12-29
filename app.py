@@ -11,7 +11,9 @@
 - /kumbh/download      → आचार्य-वार सूची (PDF) का सार्वजनिक पेज
 - /kumbh/pdf           → चुने आचार्य के पंजीकरणों की PDF
 - /admin               → एडमिन डैशबोर्ड (संभाग-ट्रैकर + तालिका + Excel)
-- /admin/export        → Excel — संभाग-वार शीटें + सारांश (60,000+ पंक्तियों तक)
+- /admin/export        → दो अलग Excel — mode=प्रतिभा विकास केंद्र (केन्द्र-वार शीटें,
+                         kendra=… से एक केन्द्र तक फ़िल्टर) / mode=जिला समिति
+                         (जिला-वार शीटें, jila=… से एक जिला तक फ़िल्टर)
 - /admin/delete/<id>   → एक पंक्ति हटाओ (POST)
 - /admin/clear         → सारा डेटा साफ़ (POST)
 - /admin/api/data      → 10 सेकंड ऑटो-रिफ्रेश JSON
@@ -46,7 +48,7 @@ except ImportError:
 from survey_config import (
     SURVEYS, MONTHS, CURRENT_MONTH, ADMIN_PASSWORD, SITE_TITLE,
     ORG_NAME, ORG_TAGLINE, ORG_SUB, KUMBH_MAPPING, KUMBH_PAD,
-    KUMBH_MASK_MOBILE
+    KUMBH_MASK_MOBILE, KUMBH_MODES, KUMBH_MODE_PVK, KUMBH_MODE_SAMITI
 )
 
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
@@ -258,7 +260,8 @@ def form_page(survey):
     extra = {}
     if survey == "kumbh":
         extra = {"mapping_json": json.dumps(KUMBH_MAPPING, ensure_ascii=False),
-                 "pad_options": KUMBH_PAD}
+                 "pad_options": KUMBH_PAD,
+                 "mode_pvk": KUMBH_MODE_PVK, "mode_samiti": KUMBH_MODE_SAMITI}
     return render_template(
         cfg.get("custom_template", "form.html"),
         survey_key=survey, cfg=cfg, title=cfg["title"], desc=cfg["desc"],
@@ -278,6 +281,14 @@ def submit(survey):
     flat = FLATS[survey]
     payload = {f["id"]: (request.form.get(f["id"]) or "").strip() for f in flat}
 
+    # कुंभ PVK-मोड: केन्द्र मैपिंग से पहले ही भर दो (readonly खाना खाली आए तो भी)
+    if survey == "kumbh" and payload.get("mode") == KUMBH_MODE_PVK:
+        _pvk = KUMBH_MAPPING.get(payload.get("sambhag", ""), {}) \
+                           .get(payload.get("jila", ""), {}) \
+                           .get(payload.get("acharya", ""), "")
+        if _pvk:
+            payload["kendra"] = _pvk
+
     ok = True
     for f in flat:
         if not f["required"] or payload[f["id"]]:
@@ -292,15 +303,28 @@ def submit(survey):
 
     # ---------- कुंभ पंजीकरण की विशेष जाँच ----------
     if survey == "kumbh":
-        # मैपिंग-जाँच केवल दिल्ली प्रांत के लिए — "अन्य" प्रांत में
-        # संभाग/जिला/आचार्य मुक्त-पाठ होते हैं (required-जाँच ऊपर हो चुकी)
-        if payload.get("prant") == "दिल्ली":
-            sb, jl, ac = payload.get("sambhag", ""), payload.get("jila", ""), payload.get("acharya", "")
-            if sb not in KUMBH_MAPPING \
-                    or jl not in KUMBH_MAPPING.get(sb, {}) \
-                    or ac not in KUMBH_MAPPING.get(sb, {}).get(jl, []):
-                flash("कृपया संभाग, जिला एवं आचार्य सूची से ही चुनें।", "error")
+        # दो स्वतंत्र प्रकार — प्रतिभा विकास केंद्र / जिला समिति (दोनों सूची-चयन से)
+        mode = payload.get("mode", "")
+        if mode not in KUMBH_MODES:
+            flash("कृपया पंजीकरण का प्रकार चुनें — प्रतिभा विकास केंद्र या जिला समिति।", "error")
+            return redirect(url_for("form_page", survey=survey))
+        sb, jl = payload.get("sambhag", ""), payload.get("jila", "")
+        if sb not in KUMBH_MAPPING or jl not in KUMBH_MAPPING.get(sb, {}):
+            flash("कृपया संभाग एवं जिला सूची से ही चुनें।", "error")
+            return redirect(url_for("form_page", survey=survey))
+        if mode == KUMBH_MODE_PVK:
+            ac = payload.get("acharya", "")
+            if ac not in KUMBH_MAPPING.get(sb, {}).get(jl, {}):
+                flash("कृपया आचार्य सूची से ही चुनें।", "error")
                 return redirect(url_for("form_page", survey=survey))
+            # प्र०वि० केन्द्र: मैपिंग से ही अंतिम सत्य (ब्राउज़र-बायपास रोकता है)
+            pvk = KUMBH_MAPPING[sb][jl].get(ac, "")
+            if pvk:
+                payload["kendra"] = pvk
+        else:
+            # जिला समिति: आचार्य एवं प्र०वि० केन्द्र लागू नहीं — सर्वर पर बलपूर्वक खाली
+            payload["acharya"] = ""
+            payload["kendra"] = ""
         if payload.get("pad") not in KUMBH_PAD:
             flash("कृपया पद सूची से चुनें।", "error")
             return redirect(url_for("form_page", survey=survey))
@@ -413,6 +437,12 @@ def admin():
         survey_key=survey, cfg=cfg, month=month, months=MONTHS,
         surveys=SURVEYS, url_key=key or "",
         export_url=url_for("admin_export", **q({"survey": survey, "month": month})),
+        export_pvk_url=url_for("admin_export", **q({"mode": KUMBH_MODE_PVK})),
+        export_samiti_url=url_for("admin_export", **q({"mode": KUMBH_MODE_SAMITI})),
+        export_base=url_for("admin_export"),
+        url_key_json=json.dumps(key or ""),
+        mode_pvk=KUMBH_MODE_PVK, mode_samiti=KUMBH_MODE_SAMITI,
+        mapping_json=json.dumps(KUMBH_MAPPING, ensure_ascii=False),
         pdf_url=url_for("kumbh_download"),
         data_url=url_for("admin_api_data", **q({"survey": survey, "month": month})),
         title=cfg["title"], **org_ctx(),
@@ -534,8 +564,20 @@ def _sheet_title(name, used):
     return t
 
 
-def build_kumbh_workbook():
-    """शीट 1: सभी पंजीकरण · फिर हर संभाग की अपनी शीट · अंत में सारांश।
+def _row_mode(d):
+    """पुरानी पंक्तियों (mode-फ़ील्ड से पहले की) का प्रकार अनुमान से"""
+    m = (d.get("mode") or "").strip()
+    if m in KUMBH_MODES:
+        return m
+    return KUMBH_MODE_PVK if (d.get("acharya") or "").strip() else KUMBH_MODE_SAMITI
+
+
+def build_kumbh_workbook(mode, filter_key=None):
+    """दो अलग Excel — mode के अनुसार:
+    • प्रतिभा विकास केंद्र: शीट 1 सभी पंजीकरण · फिर हर प्र०वि० केन्द्र की अपनी शीट · सारांश।
+      filter_key = केन्द्र का नाम हो तो केवल उसी केन्द्र की एक शीट।
+    • जिला समिति: शीट 1 सभी पंजीकरण · फिर हर जिला की अपनी शीट · सारांश।
+      filter_key = जिला हो तो केवल उसी जिला की एक शीट।
     write-only मोड — 60,000+ पंक्तियों तक हल्की।"""
     flat = FLATS["kumbh"]
     headers = ["क्रमांक", "जमा करने का समय (IST)"] + [col_header(f) for f in flat]
@@ -549,7 +591,13 @@ def build_kumbh_workbook():
 
     rows = [{"id": r["id"], "created_at": r["created_at"],
              "data": parse_data(r)} for r in db_rows(survey="kumbh")]
+    rows = [r for r in rows if _row_mode(r["data"]) == mode]
     rows.sort(key=sort_key)
+
+    # फ़िल्टर-कुंजी: PVK मोड में केन्द्र, जिला-समिति मोड में जिला
+    ffield = "kendra" if mode == KUMBH_MODE_PVK else "jila"
+    if filter_key:
+        rows = [r for r in rows if (r["data"].get(ffield) or "").strip() == filter_key]
 
     wb = Workbook(write_only=True)
     used = set()
@@ -572,40 +620,73 @@ def build_kumbh_workbook():
             ws.column_dimensions[get_column_letter(idx)].width = w
         ws.auto_filter.ref = f"A1:{get_column_letter(len(headers))}{max(len(subset) + 1, 2)}"
 
-    make_sheet("सभी पंजीकरण", rows)
+    if filter_key:
+        make_sheet(f"{mode} — {filter_key}" if mode == KUMBH_MODE_SAMITI else filter_key, rows)
+    else:
+        make_sheet("सभी पंजीकरण", rows)
+        grouped = {}
+        for r in rows:
+            gkey = (r["data"].get(ffield) or "").strip() or "अन्य"
+            grouped.setdefault(gkey, []).append(r)
+        if mode == KUMBH_MODE_PVK:
+            # केंद्र-शीटें मैपिंग-क्रम में, फिर बची हुई
+            ordered, seen = [], set()
+            for sb, jils in KUMBH_MAPPING.items():
+                for jl, achs in jils.items():
+                    for pvk in achs.values():
+                        if pvk in grouped and pvk not in seen:
+                            ordered.append(pvk)
+                            seen.add(pvk)
+            ordered += [g for g in grouped if g not in seen]
+        else:
+            ordered, seen = [], set()
+            for sb, jils in KUMBH_MAPPING.items():
+                for jl in jils:
+                    if jl in grouped and jl not in seen:
+                        ordered.append(jl)
+                        seen.add(jl)
+            ordered += [g for g in grouped if g not in seen]
+        for g in ordered:
+            make_sheet(g, grouped[g])
 
-    grouped = {}
-    for r in rows:
-        grouped.setdefault((r["data"].get("sambhag") or "").strip() or "अन्य", []).append(r)
-    ordered = [s for s in KUMBH_MAPPING.keys() if s in grouped]
-    ordered += [s for s in grouped if s not in KUMBH_MAPPING]
-    for sb in ordered:
-        make_sheet(sb, grouped[sb])
-
-    # सारांश: संभाग → जिला → आचार्य → गिनती
+    # सारांश
     ws = wb.create_sheet(_sheet_title("सारांश", used))
+    if mode == KUMBH_MODE_PVK:
+        heads = ("संभाग", "जिला", "आचार्य", "प्र०वि० केन्द्र", "पंजीकरण संख्या")
+        widths = (24, 24, 26, 40, 16)
+
+        def agg_key(d):
+            return ((d.get("sambhag") or "—").strip() or "—",
+                    (d.get("jila") or "—").strip() or "—",
+                    (d.get("acharya") or "—").strip() or "—",
+                    (d.get("kendra") or "—").strip() or "—")
+    else:
+        heads = ("संभाग", "जिला", "पंजीकरण संख्या")
+        widths = (28, 30, 18)
+
+        def agg_key(d):
+            return ((d.get("sambhag") or "—").strip() or "—",
+                    (d.get("jila") or "—").strip() or "—")
+
     agg = {}
     for r in rows:
-        d = r["data"]
-        key = ((d.get("sambhag") or "—").strip() or "—",
-               (d.get("jila") or "—").strip() or "—",
-               (d.get("acharya") or "—").strip() or "—")
-        agg[key] = agg.get(key, 0) + 1
+        k = agg_key(r["data"])
+        agg[k] = agg.get(k, 0) + 1
     sh = []
-    for h in ("संभाग", "जिला", "आचार्य", "पंजीकरण संख्या"):
+    for h in heads:
         c = WriteOnlyCell(ws, value=h)
         c.font = head_font
         c.fill = head_fill
         sh.append(c)
     ws.append(sh)
     for key in sorted(agg):
-        ws.append([key[0], key[1], key[2], agg[key]])
+        ws.append(list(key) + [agg[key]])
     t = WriteOnlyCell(ws, value="कुल")
     t.font = Font(bold=True)
     tv = WriteOnlyCell(ws, value=len(rows))
     tv.font = Font(bold=True)
-    ws.append([t, "", "", tv])
-    for idx, w in enumerate((28, 26, 32, 18), start=1):
+    ws.append([t] + [""] * (len(heads) - 2) + [tv])
+    for idx, w in enumerate(widths, start=1):
         ws.column_dimensions[get_column_letter(idx)].width = w
 
     return wb
@@ -615,11 +696,23 @@ def build_kumbh_workbook():
 def admin_export():
     if not is_admin():
         abort(403)
-    wb = build_kumbh_workbook()
+    mode = request.args.get("mode", KUMBH_MODE_PVK)
+    if mode not in KUMBH_MODES:
+        abort(400)
+    filter_key = (request.args.get("kendra") if mode == KUMBH_MODE_PVK
+                  else request.args.get("jila"))
+    filter_key = (filter_key or "").strip() or None
+    wb = build_kumbh_workbook(mode, filter_key)
     buf = io.BytesIO()
     wb.save(buf)
     buf.seek(0)
-    fname = f"kumbh_panjikaran_{date.today().isoformat()}.xlsx"
+    if mode == KUMBH_MODE_PVK:
+        fname = "pratibha_vikas_kendra"
+    else:
+        fname = "jila_samiti"
+    if filter_key:
+        fname += "_chayanit"
+    fname += f"_{date.today().isoformat()}.xlsx"
     return send_file(
         buf, as_attachment=True, download_name=fname,
         mimetype="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",

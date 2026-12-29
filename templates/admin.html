@@ -22,7 +22,8 @@
         <span class="live-dot" id="liveDot"></span>
         <span id="lastUpdate" class="last-update">—</span>
         <a href="{{ url_for('form_page', survey=survey_key) }}" class="btn-ghost" target="_blank">👁 फॉर्म देखें</a>
-        <a href="{{ export_url }}" class="btn-green">⬇ Excel डाउनलोड</a>
+        <a href="{{ export_pvk_url }}" class="btn-green">⬇ {{ mode_pvk }} Excel</a>
+        <a href="{{ export_samiti_url }}" class="btn-green">⬇ {{ mode_samiti }} Excel</a>
         <a href="{{ pdf_url }}" class="btn-red"{% if survey_key == 'kumbh' %} target="_blank"{% endif %}>{{ '📄 आचार्य-वार PDF' if survey_key == 'kumbh' else '📄 PDF डाउनलोड' }}</a>
         <form method="POST" action="{{ url_for('admin_clear') }}" class="inline-form"
               onsubmit="return confirm('इसी फॉर्म ({{ title }}) का सारा डेटा साफ़ हो जाएगा। पक्का?');">
@@ -56,6 +57,40 @@
       <div class="share-row">
         <input type="text" id="shareUrl" readonly value="{{ url_for('form_page', survey=survey_key, _external=True) }}">
         <button class="btn-primary" onclick="copyLink()">कॉपी करें</button>
+      </div>
+    </div>
+
+    <!-- दो अलग Excel — पूरा डाउनलोड + चयनित केन्द्र/जिला तक फ़िल्टर -->
+    <div class="card">
+      <div class="tracker-head" style="margin-bottom:10px">
+        <h2>⬇ Excel डाउनलोड — दो अलग शीट-सेट</h2>
+      </div>
+      <div class="field-grid" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(290px,1fr));gap:14px">
+        <!-- प्रतिभा विकास केंद्र -->
+        <div class="item-block" style="margin:0">
+          <div class="item-body">
+            <h3 style="margin:0 0 8px;font-size:16px">🏫 {{ mode_pvk }}</h3>
+            <a href="{{ export_pvk_url }}" class="btn-green" style="display:inline-block;margin-bottom:10px">⬇ पूरी Excel (केन्द्र-वार शीटें + सारांश)</a>
+            <div style="display:flex;flex-direction:column;gap:6px">
+              <select id="dl_pvk_sambhag" class="dl-sel"><option value="">— संभाग चुनें —</option></select>
+              <select id="dl_pvk_jila" class="dl-sel" disabled><option value="">— पहले संभाग चुनें —</option></select>
+              <select id="dl_pvk_kendra" class="dl-sel" disabled><option value="">— पहले जिला चुनें —</option></select>
+              <button type="button" class="btn-primary" id="dl_pvk_btn" disabled>⬇ चयनित प्र०वि० केन्द्र की Excel</button>
+            </div>
+          </div>
+        </div>
+        <!-- जिला समिति -->
+        <div class="item-block" style="margin:0">
+          <div class="item-body">
+            <h3 style="margin:0 0 8px;font-size:16px">🏘️ {{ mode_samiti }}</h3>
+            <a href="{{ export_samiti_url }}" class="btn-green" style="display:inline-block;margin-bottom:10px">⬇ पूरी Excel (जिला-वार शीटें + सारांश)</a>
+            <div style="display:flex;flex-direction:column;gap:6px">
+              <select id="dl_sam_sambhag" class="dl-sel"><option value="">— संभाग चुनें —</option></select>
+              <select id="dl_sam_jila" class="dl-sel" disabled><option value="">— पहले संभाग चुनें —</option></select>
+              <button type="button" class="btn-primary" id="dl_sam_btn" disabled>⬇ चयनित जिला की Excel</button>
+            </div>
+          </div>
+        </div>
       </div>
     </div>
 
@@ -381,6 +416,65 @@ function copyLink(){
     setTimeout(()=> el.style.borderColor = "", 1200);
   });
 }
+
+// ===== दो-मोड Excel डाउनलोड: कैस्केडिंग फ़िल्टर =====
+const DL_MAPPING = {{ mapping_json | safe }};
+const DL_BASE = {{ export_base | tojson }};
+const DL_KEY = {{ url_key_json | safe }};
+const DL_MODE_PVK = {{ mode_pvk | tojson }};
+const DL_MODE_SAMITI = {{ mode_samiti | tojson }};
+
+function dlFill(sel, items, placeholder, enable){
+  sel.innerHTML = '';
+  const o0 = document.createElement('option');
+  o0.value = ''; o0.textContent = placeholder;
+  sel.appendChild(o0);
+  items.forEach(v => { const o = document.createElement('option'); o.value = v; o.textContent = v; sel.appendChild(o); });
+  sel.disabled = !enable;
+}
+function dlUrl(params){
+  const q = new URLSearchParams(params);
+  if (DL_KEY) q.set('key', DL_KEY);
+  return DL_BASE + '?' + q.toString();
+}
+
+// — प्रतिभा विकास केंद्र: संभाग → जिला → प्र०वि० केन्द्र —
+const pvS = document.getElementById('dl_pvk_sambhag');
+const pvJ = document.getElementById('dl_pvk_jila');
+const pvK = document.getElementById('dl_pvk_kendra');
+const pvBtn = document.getElementById('dl_pvk_btn');
+dlFill(pvS, Object.keys(DL_MAPPING), '— संभाग चुनें —', true);
+pvS.addEventListener('change', () => {
+  const sb = pvS.value;
+  dlFill(pvJ, sb ? Object.keys(DL_MAPPING[sb] || {}) : [], sb ? '— जिला चुनें —' : '— पहले संभाग चुनें —', !!sb);
+  dlFill(pvK, [], '— पहले जिला चुनें —', false);
+  pvBtn.disabled = true;
+});
+pvJ.addEventListener('change', () => {
+  const sb = pvS.value, jl = pvJ.value;
+  const pvks = jl ? [...new Set(Object.values(((DL_MAPPING[sb] || {})[jl] || {})))] : [];
+  dlFill(pvK, pvks, jl ? '— प्र०वि० केन्द्र चुनें —' : '— पहले जिला चुनें —', !!jl);
+  pvBtn.disabled = true;
+});
+pvK.addEventListener('change', () => { pvBtn.disabled = !pvK.value; });
+pvBtn.addEventListener('click', () => {
+  if (pvK.value) window.location.href = dlUrl({ mode: DL_MODE_PVK, kendra: pvK.value });
+});
+
+// — जिला समिति: संभाग → जिला —
+const smS = document.getElementById('dl_sam_sambhag');
+const smJ = document.getElementById('dl_sam_jila');
+const smBtn = document.getElementById('dl_sam_btn');
+dlFill(smS, Object.keys(DL_MAPPING), '— संभाग चुनें —', true);
+smS.addEventListener('change', () => {
+  const sb = smS.value;
+  dlFill(smJ, sb ? Object.keys(DL_MAPPING[sb] || {}) : [], sb ? '— जिला चुनें —' : '— पहले संभाग चुनें —', !!sb);
+  smBtn.disabled = true;
+});
+smJ.addEventListener('change', () => { smBtn.disabled = !smJ.value; });
+smBtn.addEventListener('click', () => {
+  if (smJ.value) window.location.href = dlUrl({ mode: DL_MODE_SAMITI, jila: smJ.value });
+});
 
 updateLblBtn();
 setInterval(refresh, 10000);
