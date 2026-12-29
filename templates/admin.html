@@ -5,6 +5,28 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>डैशबोर्ड — {{ title }}</title>
 <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+<style>
+/* ===== सारांश डैशबोर्ड (पंक्ति-स्तरीय तालिका नहीं) ===== */
+.sum-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:12px;margin-bottom:4px}
+.sum-card{background:#fff;border:1px solid #e2e8f0;border-radius:12px;padding:16px;text-align:center}
+.sum-num{font-size:34px;font-weight:800;color:#c2410c;line-height:1.1}
+.sum-lbl{font-size:13.5px;color:#475569;margin-top:4px}
+.rank-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:14px}
+.rank-card{background:#fff;border:1px solid #e2e8f0;border-radius:12px;padding:12px 14px}
+.rank-card h4{margin:0 0 8px;font-size:14.5px;color:#334155}
+.rank-row{display:flex;justify-content:space-between;gap:8px;padding:5px 0;border-bottom:1px dashed #f1f5f9;font-size:13.5px}
+.rank-row:last-child{border-bottom:none}
+.rank-name{color:#1e293b;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.rank-val{font-weight:700;color:#c2410c;white-space:nowrap}
+.rank-empty{color:#94a3b8;font-size:13px;padding:6px 0}
+.jila-group{margin-bottom:12px}
+.jila-group h4{margin:0 0 6px;font-size:14.5px;color:#334155}
+.jila-chips{display:flex;flex-wrap:wrap;gap:6px}
+.jila-chip{background:#fff;border:1px solid #e2e8f0;border-radius:999px;padding:4px 11px;font-size:13px;color:#334155}
+.jila-chip b{color:#c2410c}
+.jila-chip.zero{opacity:.55}
+.trk-chip .trk-count{font-weight:800;color:#c2410c;margin-left:6px}
+</style>
 </head>
 <body class="admin-page">
   <header class="topbar">
@@ -22,9 +44,7 @@
         <span class="live-dot" id="liveDot"></span>
         <span id="lastUpdate" class="last-update">—</span>
         <a href="{{ url_for('form_page', survey=survey_key) }}" class="btn-ghost" target="_blank">👁 फॉर्म देखें</a>
-        <a href="{{ export_pvk_url }}" class="btn-green">⬇ {{ mode_pvk }} Excel</a>
-        <a href="{{ export_samiti_url }}" class="btn-green">⬇ {{ mode_samiti }} Excel</a>
-        <a href="{{ pdf_url }}" class="btn-red"{% if survey_key == 'kumbh' %} target="_blank"{% endif %}>{{ '📄 आचार्य-वार PDF' if survey_key == 'kumbh' else '📄 PDF डाउनलोड' }}</a>
+        <a href="{{ pdf_url }}" class="btn-red"{% if survey_key == 'kumbh' %} target="_blank"{% endif %}>📄 आचार्य-वार PDF</a>
         <form method="POST" action="{{ url_for('admin_clear') }}" class="inline-form"
               onsubmit="return confirm('इसी फॉर्म ({{ title }}) का सारा डेटा साफ़ हो जाएगा। पक्का?');">
           <input type="hidden" name="survey" value="{{ survey_key }}">
@@ -39,18 +59,6 @@
   </header>
 
   <main class="container">
-    <!-- फॉर्म टैब (एक से ज़्यादा फॉर्म हों तभी दिखें) -->
-    {% if surveys|length > 1 %}
-    <div class="tabs">
-      {% for k, s in surveys.items() %}
-      <a class="tab {% if k == survey_key %}active{% endif %}"
-         href="{{ url_for('admin', survey=k, key=url_key) if url_key else url_for('admin', survey=k) }}">
-        {{ s.get('tab', s.title) }}
-      </a>
-      {% endfor %}
-    </div>
-    {% endif %}
-
     <!-- शेयर लिंक (इसी फॉर्म का) -->
     <div class="card share-card">
       <span class="share-label">🔗 शेयर लिंक — {{ title }}:</span>
@@ -94,62 +102,43 @@
       </div>
     </div>
 
-    {% if cfg.get('month_field') %}
-    <!-- माह-फ़िल्टर -->
-    <div class="card month-bar">
-      <span class="month-label">🗓 रिपोर्टिंग माह:</span>
-      <form method="GET" action="{{ url_for('admin') }}" class="month-form">
-        <input type="hidden" name="survey" value="{{ survey_key }}">
-        {% if url_key %}<input type="hidden" name="key" value="{{ url_key }}">{% endif %}
-        <select name="month" onchange="this.form.submit()">
-          <option value="all" {% if month == 'all' %}selected{% endif %}>सभी माह</option>
-          {% for m in months %}
-          <option value="{{ m }}" {% if month == m %}selected{% endif %}>{{ m }}</option>
-          {% endfor %}
-        </select>
-      </form>
-      <span class="month-hint">⬇ Excel/PDF भी इसी चयन के बनेंगे</span>
+    <!-- 1+2) कुल उत्तर + प्रकार-वार गिनती -->
+    <div class="card">
+      <div class="tracker-head" style="margin-bottom:10px">
+        <h2>📊 सारांश</h2>
+      </div>
+      <div class="sum-grid" id="sumGrid"></div>
     </div>
-    {% endif %}
 
-    <!-- उत्तर-सूची ट्रैकर -->
+    <!-- 3) संभाग-ट्रैकर (संचयी गिनती सहित) -->
     <div class="card tracker-card" id="trackerCard">
       <div class="tracker-head">
-        <h2>{{ cfg.get('tracker_heading', '📌 उत्तर-सूची — किस प्रांत ने भरा?') }} {% if cfg.get('month_field') and month != 'all' %}<span class="tracker-month">({{ month }})</span>{% endif %}</h2>
+        <h2>{{ cfg.get('tracker_heading', '📌 कौन-से संभाग से पंजीकरण आए?') }}</h2>
         <span class="tracker-count" id="trkCount"></span>
       </div>
       <div class="tracker-progress" id="trkBar"></div>
       <div class="tracker-grid" id="trkGrid"></div>
     </div>
 
-    <!-- आँकड़े कार्ड -->
-    <div class="stat-grid">
-      <div class="stat-card sc1"><div class="stat-num" id="stTotal">0</div><div class="stat-label">{{ cfg.get('stat_total_label', 'कुल उत्तर (प्रांत)') }}</div></div>
-      <div class="stat-card sc2"><div class="stat-num" id="stToday">0</div><div class="stat-label">आज के उत्तर</div></div>
-      <div class="stat-card sc3"><div class="stat-num" id="stWeek">0</div><div class="stat-label">पिछले 7 दिन</div></div>
-      <div class="stat-card sc4"><div class="stat-num" id="stLast" style="font-size:22px">—</div><div class="stat-label">अंतिम उत्तर (समय)</div></div>
+    <!-- 4) शीर्ष / निम्न 5 -->
+    <div class="card">
+      <div class="tracker-head" style="margin-bottom:10px">
+        <h2>🏆 शीर्ष 5 एवं निम्न 5</h2>
+      </div>
+      <div class="rank-grid">
+        <div class="rank-card"><h4>🏫 शीर्ष 5 प्र०वि० केन्द्र</h4><div id="pvkTop"></div></div>
+        <div class="rank-card"><h4>🏫 निम्न 5 प्र०वि० केन्द्र</h4><div id="pvkBottom"></div></div>
+        <div class="rank-card"><h4>🏘️ शीर्ष 5 जिला (जिला समिति)</h4><div id="samTop"></div></div>
+        <div class="rank-card"><h4>🏘️ निम्न 5 जिला (जिला समिति)</h4><div id="samBottom"></div></div>
+      </div>
     </div>
 
-    <!-- इन्फोग्राफिक्स -->
-    <div class="chart-grid" id="chartGrid"></div>
-
-    <!-- तालिका -->
+    <!-- जिला-वार योग -->
     <div class="card">
-      <div class="table-head">
-        <h2>📋 सभी उत्तर (तालिका)</h2>
-        <div class="table-tools">
-          <button class="btn-ghost btn-sm" id="lblBtn" onclick="toggleLabels()">👁 पूर्ण नाम</button>
-          <input type="text" id="searchBox" placeholder="🔍 खोजें (प्रांत, अध्यक्ष, उत्तर...)" oninput="renderTable()">
-        </div>
+      <div class="tracker-head" style="margin-bottom:10px">
+        <h2>🗺️ जिला-वार पंजीकरण (योग)</h2>
       </div>
-      <div id="capNote" class="cap-note" style="display:none"></div>
-      <div class="table-wrap">
-        <table id="respTable">
-          <thead id="tableHead"></thead>
-          <tbody id="tableBody"></tbody>
-        </table>
-        <div id="emptyState" class="empty-state" style="display:none">इस चयन में अभी कोई उत्तर नहीं आया। फॉर्म लिंक साझा करें! 🚀</div>
-      </div>
+      <div id="jilaWrap"></div>
     </div>
   </main>
 
@@ -158,32 +147,13 @@
 <script>
 /* ================= डेटा + ऑटो-रिफ्रेश ================= */
 let DATA = null;
-const COLORS = ["#1D4ED8", "#059669", "#D97706", "#7C3AED", "#DC2626", "#0EA5E9", "#DB2777", "#14B8A6"];
 const API_URL = {{ data_url | tojson }};
 
-// नाम-मोड: डिफ़ॉल्ट संक्षिप्त (localStorage में याद रहता है)
-let USE_SHORT = localStorage.getItem('kpv_labels') !== 'full';
-function updateLblBtn(){
-  document.getElementById('lblBtn').textContent = USE_SHORT ? "👁 पूर्ण नाम" : "👁 संक्षिप्त नाम";
-}
-function toggleLabels(){
-  USE_SHORT = !USE_SHORT;
-  localStorage.setItem('kpv_labels', USE_SHORT ? 'short' : 'full');
-  updateLblBtn(); renderAll();
-}
-function fLabel(f){
-  const base = (USE_SHORT && f.short) ? f.short : f.label;
-  return f.grp ? (f.grp + " — " + base) : base;
-}
-function fTitle(f){
-  return (f.grp ? (f.grp + " — ") : "") + f.label;
-}
 function esc(s){
   return String(s ?? "").replace(/[&<>"']/g, c => (
     {"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]
   ));
 }
-function num(v){ const n = parseFloat(v); return isNaN(n) ? 0 : n; }
 function shortDate(t){
   if (!t) return "—";
   return (t.slice(8,10) + "/" + t.slice(5,7) + " " + t.slice(11,16));
@@ -201,211 +171,81 @@ async function refresh(){
     document.getElementById('liveDot').classList.remove('on');
   }
 }
-function renderAll(){ renderTracker(); renderStats(); renderCharts(); renderTable(); }
+function renderAll(){ renderSummary(); renderTracker(); renderRanks(); renderJilas(); }
 
-function renderStats(){
-  document.getElementById('stTotal').textContent = DATA.total;
-  document.getElementById('stToday').textContent = DATA.today;
-  document.getElementById('stWeek').textContent = DATA.week;
-  document.getElementById('stLast').textContent = shortDate(DATA.last_time).slice(0,5) + " " + shortDate(DATA.last_time).slice(6);
+/* ===== 1+2) कुल + प्रकार-वार ===== */
+function renderSummary(){
+  let html = `<div class="sum-card"><div class="sum-num">${DATA.total}</div><div class="sum-lbl">कुल पंजीकरण</div></div>`;
+  (DATA.mode_counts || []).forEach(m => {
+    const ico = m.name === "{{ mode_pvk }}" ? "🏫" : "🏘️";
+    html += `<div class="sum-card"><div class="sum-num">${m.count}</div><div class="sum-lbl">${ico} ${esc(m.name)}</div></div>`;
+  });
+  document.getElementById('sumGrid').innerHTML = html;
 }
 
-/* ================= उत्तर-सूची ट्रैकर ================= */
-function filterProvince(name){
-  const sb = document.getElementById('searchBox');
-  sb.value = name;
-  renderTable();
-  document.querySelector('.table-head')?.scrollIntoView({behavior:'smooth', block:'start'});
-}
+/* ===== 3) संभाग-ट्रैकर (संचयी गिनती) ===== */
 function renderTracker(){
   const t = DATA.tracker;
   const grid = document.getElementById('trkGrid');
   const count = document.getElementById('trkCount');
   const bar = document.getElementById('trkBar');
-  if (!t) { grid.innerHTML = ""; return; }
+  if (!t){ grid.innerHTML = ""; return; }
 
   let html = "", filledN = 0, totalN = 0;
-  const lbl = DATA.tracker_label || "प्रांत भर चुके";
+  const lbl = DATA.tracker_label || "संभाग से पंजीकरण आए";
   if (t.status && t.status.length){
     totalN = t.status.length; filledN = t.status.filter(s=>s.filled).length;
     count.textContent = filledN + " / " + totalN + " " + lbl;
     bar.innerHTML = `<div class="bar-fill" style="width:${totalN ? Math.round(filledN*100/totalN) : 0}%"></div>`;
     t.status.forEach(s => {
       if (s.filled){
-        html += `<button class="trk-chip ok" title="${esc(s.name)} — भरा: ${shortDate(s.at)}${s.head ? ' · ' + esc(s.head) : ''}${s.count ? ' · ' + s.count + ' उत्तर' : ''}" onclick="filterProvince('${esc(s.name).replace(/'/g,"\\'")}')">
+        html += `<div class="trk-chip ok" title="${esc(s.name)} — पहला पंजीकरण: ${shortDate(s.at)}">
           <span class="trk-ico">✓</span>${esc(s.name)}
-          <span class="trk-sub">${shortDate(s.at).slice(0,5)}${s.count > 1 ? ' · ' + s.count : ''}</span></button>`;
+          <span class="trk-count">${s.count}</span></div>`;
       } else {
-        html += `<button class="trk-chip pend" title="${esc(s.name)} — अभी बाकी है" onclick="filterProvince('${esc(s.name).replace(/'/g,"\\'")}')">
+        html += `<div class="trk-chip pend" title="${esc(s.name)} — अभी बाकी है">
           <span class="trk-ico">⏳</span>${esc(s.name)}
-          <span class="trk-sub">बाकी</span></button>`;
+          <span class="trk-sub">बाकी</span></div>`;
       }
     });
-  } else {
-    count.textContent = "सूची सेट नहीं — survey_config.py में expected_provinces भरें";
-    bar.innerHTML = "";
   }
   (t.extra || []).forEach(x => {
-    html += `<button class="trk-chip other" title="${esc(x.name)} — सूची से बाहर, पर जमा: ${shortDate(x.at)}" onclick="filterProvince('${esc(x.name).replace(/'/g,"\\'")}')">
+    html += `<div class="trk-chip other" title="${esc(x.name)} — सूची से बाहर, पर जमा: ${shortDate(x.at)}">
       <span class="trk-ico">＋</span>${esc(x.name)}
-      <span class="trk-sub">जमा${x.count > 1 ? ' · ' + x.count : ''}</span></button>`;
+      <span class="trk-count">${x.count}</span></div>`;
   });
   grid.innerHTML = html || `<div class="chart-empty">अभी कोई उत्तर नहीं</div>`;
 }
 
-/* ================= इन्फोग्राफिक्स (शुद्ध SVG/CSS) ================= */
-function daysChartSVG(items){
-  const W = 640, H = 170, pad = 26;
-  const maxV = Math.max(...items.map(i=>i.value), 1);
-  const bw = (W - pad*2) / items.length;
-  let bars = "", labels = "";
-  items.forEach((it, i) => {
-    const h = Math.max(3, Math.round(it.value / maxV * (H - pad*2 - 14)));
-    const x = pad + i * bw + bw*0.18;
-    const y = H - pad - h;
-    bars += `<rect x="${x}" y="${y}" width="${bw*0.64}" height="${h}" rx="4" fill="${it.value ? "#1D4ED8" : "#E5E7EB"}"><title>${esc(it.label)}: ${it.value}</title></rect>`;
-    if (i % 2 === 0) labels += `<text x="${pad + i*bw + bw/2}" y="${H-6}" text-anchor="middle" font-size="9.5" fill="#6B7280">${esc(it.label)}</text>`;
-  });
-  return `<svg viewBox="0 0 ${W} ${H}" class="chart-svg wide">${bars}${labels}</svg>`;
+/* ===== 4) शीर्ष / निम्न 5 ===== */
+function rankList(items){
+  if (!items || !items.length) return `<div class="rank-empty">अभी कोई उत्तर नहीं</div>`;
+  return items.map(x =>
+    `<div class="rank-row"><span class="rank-name" title="${esc(x.name)}">${esc(x.name)}</span><span class="rank-val">${x.count}</span></div>`
+  ).join("");
+}
+function renderRanks(){
+  document.getElementById('pvkTop').innerHTML = rankList(DATA.pvk_top5);
+  document.getElementById('pvkBottom').innerHTML = rankList(DATA.pvk_bottom5);
+  document.getElementById('samTop').innerHTML = rankList(DATA.sam_top5);
+  document.getElementById('samBottom').innerHTML = rankList(DATA.sam_bottom5);
 }
 
-function sumBars(fields, sums){
-  const maxV = Math.max(...fields.map(f => sums[f.id] || 0), 1);
-  let html = `<div class="hbars">`;
-  fields.forEach((f, i) => {
-    const v = sums[f.id] || 0;
-    const w = Math.max(2, Math.round(v / maxV * 100));
-    html += `<div class="hbar-row">
-      <div class="hbar-label" title="${esc(fTitle(f))}">${esc(fLabel(f))}</div>
-      <div class="hbar-track"><div class="hbar-fill" style="width:${w}%;background:${COLORS[i % COLORS.length]}"></div></div>
-      <div class="hbar-val">${v}</div>
-    </div>`;
+/* ===== जिला-वार योग ===== */
+function renderJilas(){
+  const groups = {};
+  (DATA.jila_counts || []).forEach(j => {
+    (groups[j.sambhag] = groups[j.sambhag] || []).push(j);
   });
-  return html + `</div>`;
-}
-
-function perResponseBars(field, rows, provField){
-  const items = rows.map(r => ({
-    label: (r.data[provField] || "").trim() || ("उत्तर #" + r.id),
-    value: num(r.data[field.id])
-  })).filter(i => i.value > 0).sort((a,b) => b.value - a.value);
-  if (!items.length) return `<div class="chart-empty">अभी कोई उत्तर नहीं</div>`;
-  const top = items.slice(0, 12);
-  const maxV = Math.max(...top.map(i=>i.value), 1);
-  let html = `<div class="hbars">`;
-  top.forEach((it, i) => {
-    const w = Math.max(2, Math.round(it.value / maxV * 100));
-    html += `<div class="hbar-row">
-      <div class="hbar-label" title="${esc(it.label)}">${esc(it.label)}</div>
-      <div class="hbar-track"><div class="hbar-fill" style="width:${w}%;background:${COLORS[i % COLORS.length]}"></div></div>
-      <div class="hbar-val">${it.value}</div>
-    </div>`;
-  });
-  if (items.length > top.length) html += `<div class="chart-more">… और ${items.length - top.length} प्रांत</div>`;
-  return html + `</div>`;
-}
-
-function textList(field, rows, provField){
-  let html = `<ul class="word-list">`;
-  let count = 0;
-  for (const r of rows) {
-    const v = (r.data[field.id] || "").trim();
-    if (!v) continue;
-    if (count++ >= 10) { html += `<li class="chart-more">… और ${rows.filter(x=>(x.data[field.id]||"").trim()).length - 10} उत्तर</li>`; break; }
-    const prov = (r.data[provField] || "").trim() || ("उत्तर #" + r.id);
-    html += `<li><b>${esc(prov)}:</b> ${esc(v)}</li>`;
+  let html = "";
+  for (const sb of Object.keys(groups)){
+    const chips = groups[sb].map(j =>
+      `<span class="jila-chip${j.count ? '' : ' zero'}">${esc(j.jila)} <b>${j.count}</b></span>`
+    ).join("");
+    const gsum = groups[sb].reduce((a, j) => a + j.count, 0);
+    html += `<div class="jila-group"><h4>${esc(sb)} — कुल ${gsum}</h4><div class="jila-chips">${chips}</div></div>`;
   }
-  if (!count) return `<div class="chart-empty">अभी कोई उत्तर नहीं</div>`;
-  return html + `</ul>`;
-}
-
-function makeCard(title, inner){
-  return `<div class="card chart-card"><h3 title="${esc(title)}">${esc(title)}</h3><div class="chart-body">${inner}</div></div>`;
-}
-
-function renderCharts(){
-  const grid = document.getElementById('chartGrid');
-  let html = makeCard("📅 पिछले 14 दिनों में उत्तर", daysChartSVG(DATA.series));
-
-  const grpOrder = [], grpMap = {};
-  DATA.fields.forEach(f => {
-    if (!f.grp) return;
-    if (!grpMap[f.grp]) { grpMap[f.grp] = { label: f.item_label, fields: [] }; grpOrder.push(f.grp); }
-    grpMap[f.grp].fields.push(f);
-  });
-
-  const provField = DATA.fields.find(f => f.id === 'prov')?.id || 'prov';
-
-  grpOrder.forEach(g => {
-    const grp = grpMap[g];
-    const numF = grp.fields.filter(f => f.type === 'number');
-    const txtF = grp.fields.filter(f => f.type !== 'number');
-    let inner = "";
-    if (numF.length >= 2) inner += sumBars(numF, DATA.field_sums) + (txtF.length ? `<div class="chart-divider"></div>` : "");
-    else if (numF.length === 1) inner += perResponseBars(numF[0], DATA.rows, provField) + (txtF.length ? `<div class="chart-divider"></div>` : "");
-    txtF.forEach(f => { inner += textList(f, DATA.rows, provField); });
-    if (!inner.trim()) return;
-    html += makeCard(`${g} · ${grp.label}`, inner);
-  });
-
-  grid.innerHTML = html;
-}
-
-/* ================= तालिका ================= */
-function renderTable(){
-  const head = document.getElementById('tableHead');
-  const body = document.getElementById('tableBody');
-  const empty = document.getElementById('emptyState');
-  const capNote = document.getElementById('capNote');
-  const q = (document.getElementById('searchBox').value || "").toLowerCase();
-
-  if (DATA.rows_capped){
-    capNote.style.display = "block";
-    capNote.textContent = `ℹ️ तालिका में ताज़ा ${DATA.row_limit} पंक्तियाँ दिख रही हैं (कुल ${DATA.total}) — पूरी सूची के लिए ⬇ Excel डाउनलोड करें।`;
-  } else {
-    capNote.style.display = "none";
-  }
-
-  let h = `<tr><th class="th-idx">#</th><th class="th-time">समय</th>`;
-  if (DATA.show_month_col) h += `<th>माह</th>`;
-  DATA.fields.forEach(f => h += `<th title="${esc(fTitle(f))}">${esc(fLabel(f))}</th>`);
-  h += `<th title="डुप्लीकेट/गलत उत्तर हटाएँ">🗑</th></tr>`;
-  head.innerHTML = h;
-
-  const rows = DATA.rows.filter(r => {
-    if (!q) return true;
-    return JSON.stringify(r.data).toLowerCase().includes(q) ||
-           JSON.stringify(r.report_month || "").toLowerCase().includes(q) ||
-           r.id.toString().includes(q) || r.created_at.toLowerCase().includes(q);
-  });
-
-  if (!DATA.rows.length){ empty.style.display = "block"; body.innerHTML = ""; return; }
-  empty.style.display = "none";
-
-  let t = "";
-  rows.forEach((r, i) => {
-    t += `<tr><td class="dim">${DATA.rows.length - i}</td><td class="mono">${esc(r.created_at.replace("T", " "))}</td>`;
-    if (DATA.show_month_col) t += `<td class="dim">${esc(r.report_month || "—")}</td>`;
-    DATA.fields.forEach(f => {
-      const v = (r.data[f.id] || "").trim();
-      const na = f.show_if && (r.data[f.show_if] || "") !== f.show_if_value;
-      t += na ? `<td class="dim" title="${esc(fTitle(f))}">लागू नहीं</td>`
-              : `<td title="${esc(fTitle(f))}" class="${f.type === 'number' ? 'num-cell' : ''}">${v ? esc(v) : '<span class="dim">—</span>'}</td>`;
-    });
-    t += `<td><button class="row-del" title="यह उत्तर हटाएँ (डुप्लीकेट/गलत)" onclick="delRow(${r.id})">🗑</button></td></tr>`;
-  });
-  const span = DATA.fields.length + 3 + (DATA.show_month_col ? 1 : 0);
-  body.innerHTML = t || `<tr><td colspan="${span}" class="dim">कोई मेल नहीं मिला</td></tr>`;
-}
-
-async function delRow(id){
-  if (!confirm('उत्तर #' + id + ' हमेशा के लिए हटा दिया जाएगा। पक्का?')) return;
-  try{
-    const r = await fetch('/admin/delete/' + id, {method:'POST'});
-    if (r.status === 204){ refresh(); }
-    else if (r.status === 401 || r.status === 403){ alert('सत्र समाप्त — पेज रिफ्रेश करके फिर लॉगिन करें।'); location.reload(); }
-    else { alert('हटाया नहीं जा सका (' + r.status + ')'); }
-  }catch(e){ alert('नेटवर्क त्रुटि — दोबारा कोशिश करें।'); }
+  document.getElementById('jilaWrap').innerHTML = html || `<div class="chart-empty">अभी कोई उत्तर नहीं</div>`;
 }
 
 function copyLink(){
@@ -476,7 +316,6 @@ smBtn.addEventListener('click', () => {
   if (smJ.value) window.location.href = dlUrl({ mode: DL_MODE_SAMITI, jila: smJ.value });
 });
 
-updateLblBtn();
 setInterval(refresh, 10000);
 refresh();
 </script>
