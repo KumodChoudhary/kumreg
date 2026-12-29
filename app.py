@@ -181,6 +181,7 @@ def db_insert(created_at, survey, report_month, data_json):
             db.execute(
                 "INSERT INTO responses (created_at, survey, report_month, data) VALUES (?, ?, ?, ?)",
                 (created_at, survey, report_month, data_json))
+    _summary_invalidate()
 
 
 def db_rows(survey=None, month=None):
@@ -223,6 +224,7 @@ def db_clear(survey):
     else:
         with get_db() as db:
             db.execute("DELETE FROM responses WHERE survey = ?", (survey,))
+    _summary_invalidate()
 
 
 def db_delete(rid):
@@ -238,6 +240,7 @@ def db_delete(rid):
     else:
         with get_db() as db:
             db.execute("DELETE FROM responses WHERE id = ?", (rid,))
+    _summary_invalidate()
 
 
 db_init()
@@ -558,12 +561,55 @@ def build_summary(survey, cfg, month):
     }
 
 
+# ---------- सारांश-कैश: 75,000+ उत्तरों पर भी हर रिफ्रेश हल्का ----------
+_SUMMARY_CACHE = {"at": 0.0, "data": None}
+SUMMARY_TTL = 30   # सेकंड — इस दौरान तैयार गिनती ही परोसी जाती है
+
+
+def _summary_invalidate():
+    _SUMMARY_CACHE["at"] = 0.0
+
+
+def get_summary_cached(survey, cfg, month):
+    now = time.time()
+    if _SUMMARY_CACHE["data"] is not None \
+            and now - _SUMMARY_CACHE["at"] < SUMMARY_TTL:
+        return _SUMMARY_CACHE["data"]
+    data = build_summary(survey, cfg, month)
+    _SUMMARY_CACHE["at"] = now
+    _SUMMARY_CACHE["data"] = data
+    return data
+
+
 @app.route("/admin/api/data")
 def admin_api_data():
     if not is_admin():
         return jsonify({"error": "unauthorized"}), 401
     cfg = SURVEYS[DEFAULT_SURVEY]
-    return jsonify(build_summary(DEFAULT_SURVEY, cfg, "all"))
+    return jsonify(get_summary_cached(DEFAULT_SURVEY, cfg, "all"))
+
+
+# ---------- खोज-आधारित डिलीट: केवल मांग पर, ताज़ा 50 मेल ----------
+SEARCH_FIELDS = ("name", "mobile", "sambhag", "jila", "acharya",
+                 "kendra", "mode", "sthan", "pad")
+
+
+@app.route("/admin/api/search")
+def admin_api_search():
+    if not is_admin():
+        return jsonify({"error": "unauthorized"}), 401
+    q = (request.args.get("q") or "").strip().lower()
+    if len(q) < 2:
+        return jsonify({"rows": []})
+    out = []
+    for r in db_rows(survey="kumbh"):          # नई पंक्ति पहले
+        d = parse_data(r)
+        hay = " ".join(str(d.get(k, "")) for k in SEARCH_FIELDS).lower()
+        if q in hay:
+            out.append({"id": r["id"], "created_at": r["created_at"], "data": d})
+            if len(out) >= 50:
+                break
+    return jsonify({"rows": out})
 
 
 # ---------------------------------------------------------------- Excel (संभाग-वार)
