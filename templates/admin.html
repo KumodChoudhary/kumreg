@@ -140,6 +140,25 @@
       </div>
       <div id="jilaWrap"></div>
     </div>
+
+    <!-- खोज-आधारित डिलीट (केवल मांग पर — खाली समय शून्य भार) -->
+    <div class="card">
+      <div class="tracker-head" style="margin-bottom:10px">
+        <h2>🔍 उत्तर खोजें / गलत एंट्री हटाएँ</h2>
+      </div>
+      <div style="display:flex;gap:8px;flex-wrap:wrap">
+        <input type="text" id="delSearch" placeholder="नाम / मोबाइल / जिला / केन्द्र / आचार्य..."
+               style="flex:1;min-width:220px;padding:9px 12px;border:1px solid #cbd5e1;border-radius:8px;font-size:14px">
+        <button class="btn-primary" id="delSearchBtn" type="button">खोजें</button>
+      </div>
+      <div id="delHint" class="month-hint" style="margin-top:6px">कम से कम 2 अक्षर लिखें — मिलती हुई ताज़ा 50 पंक्तियाँ दिखेंगी।</div>
+      <div class="table-wrap" id="delResultWrap" style="display:none;margin-top:10px">
+        <table id="delTable">
+          <thead id="delHead"></thead>
+          <tbody id="delBody"></tbody>
+        </table>
+      </div>
+    </div>
   </main>
 
   <footer class="admin-footer">⚡ हर 10 सेकंड में स्वतः अपडेट · Excel फ़ाइल हर बार ताज़ा डेटा के साथ बनती है</footer>
@@ -314,6 +333,48 @@ smS.addEventListener('change', () => {
 smJ.addEventListener('change', () => { smBtn.disabled = !smJ.value; });
 smBtn.addEventListener('click', () => {
   if (smJ.value) window.location.href = dlUrl({ mode: DL_MODE_SAMITI, jila: smJ.value });
+});
+
+// ===== खोज-आधारित डिलीट (ताज़ा 50 मेल + 🗑) =====
+const DEL_COLS = [["mode","प्रकार"],["sambhag","संभाग"],["jila","जिला"],["acharya","आचार्य"],
+                  ["kendra","प्र०वि० केन्द्र"],["name","प्रतिभागी"],["mobile","मोबाइल"],
+                  ["pad","पद"],["sthan","स्थान"]];
+async function doSearch(){
+  const q = document.getElementById('delSearch').value.trim();
+  const wrap = document.getElementById('delResultWrap');
+  const hint = document.getElementById('delHint');
+  if (q.length < 2){ wrap.style.display = 'none'; hint.textContent = 'कम से कम 2 अक्षर लिखें।'; return; }
+  const r = await fetch('/admin/api/search?q=' + encodeURIComponent(q), {cache:'no-store'});
+  if (r.status === 401){ location.reload(); return; }
+  const data = await r.json();
+  document.getElementById('delHead').innerHTML =
+    '<tr><th>#</th><th>समय</th>' + DEL_COLS.map(c => `<th>${c[1]}</th>`).join('') + '<th title="गलत/डुप्लीकेट हटाएँ">🗑</th></tr>';
+  document.getElementById('delBody').innerHTML = data.rows.map((row, i) =>
+    '<tr><td class="dim">' + (i+1) + '</td><td class="mono">' + esc(row.created_at.replace('T',' ')) + '</td>' +
+    DEL_COLS.map(c => {
+      const v = (row.data[c[0]] || '').trim();
+      return `<td>${v ? esc(v) : '<span class="dim">—</span>'}</td>`;
+    }).join('') +
+    `<td><button class="row-del" title="यह उत्तर हटाएँ (डुप्लीकेट/गलत)" onclick="delRow(${row.id})">🗑</button></td></tr>`
+  ).join('');
+  wrap.style.display = 'block';
+  hint.textContent = data.rows.length
+    ? (data.rows.length >= 50 ? 'ताज़ा 50 पंक्तियाँ दिख रही हैं — और बारीक खोजें तो और सटीक मेल मिलेगा।'
+                              : data.rows.length + ' पंक्ति मिलीं')
+    : 'कोई पंक्ति नहीं मिली।';
+}
+async function delRow(id){
+  if (!confirm('उत्तर #' + id + ' हमेशा के लिए हटा दिया जाएगा। पक्का?')) return;
+  try{
+    const r = await fetch('/admin/delete/' + id, {method:'POST'});
+    if (r.status === 204){ doSearch(); refresh(); }
+    else if (r.status === 401 || r.status === 403){ alert('सत्र समाप्त — पेज रिफ्रेश करके फिर लॉगिन करें।'); location.reload(); }
+    else { alert('हटाया नहीं जा सका (' + r.status + ')'); }
+  }catch(e){ alert('नेटवर्क त्रुटि — दोबारा कोशिश करें।'); }
+}
+document.getElementById('delSearchBtn').addEventListener('click', doSearch);
+document.getElementById('delSearch').addEventListener('keydown', e => {
+  if (e.key === 'Enter'){ e.preventDefault(); doSearch(); }
 });
 
 setInterval(refresh, 10000);
