@@ -461,86 +461,100 @@ def to_num(v):
 
 
 def build_summary(survey, cfg, month):
+    """हल्का डैशबोर्ड-सारांश — 75,000+ उत्तरों पर भी केवल गिनती,
+    पंक्ति-स्तरीय डेटा नहीं (पूरी सूची Excel में)।"""
     rows = db_rows(survey=survey, month=month)
-    flat = FLATS[survey]
-
     total = len(rows)
-    today_str = date.today().isoformat()
-    week_start = (date.today() - timedelta(days=6)).isoformat()
-    today_count = sum(1 for r in rows if r["created_at"][:10] == today_str)
-    week_count = sum(1 for r in rows if r["created_at"][:10] >= week_start)
-    last_time = rows[0]["created_at"] if rows else None
 
-    series = {}
-    for i in range(13, -1, -1):
-        series[(date.today() - timedelta(days=i)).strftime("%d/%m")] = 0
-    for r in rows:
-        key = r["created_at"][8:10] + "/" + r["created_at"][5:7]
-        if key in series:
-            series[key] += 1
-
-    # ---------- उत्तर-सूची ट्रैकर (संभाग-वार) ----------
-    track_field = cfg.get("tracker_field", "sambhag")
-    expected = cfg.get("tracker_expected") or []
-
-    def _norm(s):
-        return (s or "").replace(" ", "").replace("　", "").lower()
-
-    filled, counts = {}, {}
+    # ---------- गिनती-बकेट ----------
+    mode_counts = {KUMBH_MODE_PVK: 0, KUMBH_MODE_SAMITI: 0}
+    sambhag_counts = {}
+    jila_counts = {}
+    kendra_counts = {}
+    sam_jila_counts = {}
+    first_at = {}
     for r in rows:
         d = parse_data(r)
-        val = (d.get(track_field) or "").strip()
-        if not val:
-            continue
-        k = _norm(val)
-        counts[k] = counts.get(k, 0) + 1
-        if k in filled:
-            continue
-        filled[k] = {"name": val, "at": r["created_at"], "head": ""}
+        mode = _row_mode(d)
+        mode_counts[mode] = mode_counts.get(mode, 0) + 1
+        sb = (d.get("sambhag") or "").strip() or "—"
+        jl = (d.get("jila") or "").strip() or "—"
+        sambhag_counts[sb] = sambhag_counts.get(sb, 0) + 1
+        jila_counts[(sb, jl)] = jila_counts.get((sb, jl), 0) + 1
+        first_at.setdefault(sb, r["created_at"])
+        if mode == KUMBH_MODE_PVK:
+            k = (d.get("kendra") or "").strip() or "—"
+            kendra_counts[k] = kendra_counts.get(k, 0) + 1
+        else:
+            sam_jila_counts[jl] = sam_jila_counts.get(jl, 0) + 1
 
+    # ---------- संभाग-ट्रैकर (संचयी गिनती सहित) ----------
+    expected = cfg.get("tracker_expected") or []
     tracker = {"expected": expected, "status": [], "extra": []}
+    used = set()
     for name in expected:
-        st = filled.pop(_norm(name), None)
+        c = sambhag_counts.get(name, 0)
+        used.add(name)
         tracker["status"].append({
-            "name": name, "filled": bool(st),
-            "at": st["at"] if st else None, "head": None,
-            "count": counts.get(_norm(name), 0)})
-    tracker["extra"] = [{**filled[k], "count": counts.get(k, 0)} for k in filled]
+            "name": name, "filled": c > 0,
+            "at": first_at.get(name), "head": None, "count": c})
+    for sb, c in sambhag_counts.items():
+        if sb not in used and sb != "—":
+            tracker["extra"].append({"name": sb, "at": first_at.get(sb),
+                                     "head": "", "count": c})
     tracker["filled"] = sum(1 for s in tracker["status"] if s["filled"])
     tracker["total"] = len(tracker["status"])
     tracker["pending"] = [s["name"] for s in tracker["status"] if not s["filled"]]
 
-    row_limit = cfg.get("dashboard_row_limit")
-    shown_rows = rows[:row_limit] if row_limit else rows
+    # ---------- जिला-वार योग (संभाग के भीतर, मैपिंग-क्रम में) ----------
+    jila_list = []
+    seen_j = set()
+    for sb, jils in KUMBH_MAPPING.items():
+        for jl in jils:
+            c = jila_counts.get((sb, jl), 0)
+            seen_j.add((sb, jl))
+            jila_list.append({"sambhag": sb, "jila": jl, "count": c})
+    for (sb, jl), c in sorted(jila_counts.items()):
+        if (sb, jl) not in seen_j:
+            jila_list.append({"sambhag": sb, "jila": jl, "count": c})
+
+    # ---------- शीर्ष/निम्न 5 ----------
+    def top_bottom(counts, order_pool=None):
+        order_pool = order_pool or []
+        items = [{"name": k, "count": v} for k, v in counts.items()]
+        in_list = {x["name"] for x in items}
+        items += [{"name": k, "count": 0} for k in order_pool if k not in in_list]
+        by_count = sorted(items, key=lambda x: -x["count"])
+        top = by_count[:5]
+        bottom = sorted(items, key=lambda x: x["count"])[:5]
+        return top, bottom
+
+    all_kendras = []
+    for jils in KUMBH_MAPPING.values():
+        for achs in jils.values():
+            for pvk in achs.values():
+                if pvk not in all_kendras:
+                    all_kendras.append(pvk)
+    all_jilas = [jl for jils in KUMBH_MAPPING.values() for jl in jils]
+
+    pvk_top5, pvk_bottom5 = top_bottom(kendra_counts, all_kendras)
+    sam_top5, sam_bottom5 = top_bottom(sam_jila_counts, all_jilas)
 
     return {
-        "total": total, "today": today_count, "week": week_count,
-        "last_time": last_time,
+        "total": total,
         "tracker_label": cfg.get("tracker_label", "संभाग से पंजीकरण आए"),
-        "rows_capped": bool(row_limit and total > row_limit),
-        "row_limit": row_limit,
-        "show_month_col": False,
-        "series": [{"label": k, "value": v} for k, v in series.items()],
-        "fields": [
-            {"id": f["id"], "label": f["label"], "short": f.get("short", ""),
-             "type": f["type"], "grp": f["grp"], "item_label": f["item_label"],
-             "header": col_header(f),
-             "show_if": f.get("show_if"), "show_if_value": f.get("show_if_value")}
-            for f in flat
+        "mode_counts": [
+            {"name": KUMBH_MODE_PVK, "count": mode_counts.get(KUMBH_MODE_PVK, 0)},
+            {"name": KUMBH_MODE_SAMITI, "count": mode_counts.get(KUMBH_MODE_SAMITI, 0)},
         ],
-        "field_sums": {},
+        "sambhag_counts": [
+            {"name": sb, "count": sambhag_counts.get(sb, 0)} for sb in expected
+        ] + [{"name": sb, "count": c} for sb, c in sambhag_counts.items()
+             if sb not in expected],
+        "jila_counts": jila_list,
+        "pvk_top5": pvk_top5, "pvk_bottom5": pvk_bottom5,
+        "sam_top5": sam_top5, "sam_bottom5": sam_bottom5,
         "tracker": tracker,
-        "rows": [
-            {"id": r["id"], "created_at": r["created_at"],
-             "report_month": r.get("report_month"), "data": parse_data(r)}
-            for r in shown_rows
-        ],
-        "sections": [
-            {"title": sec["title"],
-             "items": [{"grp": it.get("grp", ""), "label": it.get("label", "")}
-                       for it in sec.get("items", [])]}
-            for sec in cfg.get("sections", [])
-        ],
     }
 
 
