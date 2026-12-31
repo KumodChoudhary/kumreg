@@ -6,7 +6,7 @@
 <title>{{ title }}</title>
 <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
 <style>
-/* ===== पंजीकरण-प्रकार टैब ===== */
+/* ===== प्रांत / प्रकार टैब ===== */
 .mode-tabs{display:flex;gap:12px;flex-wrap:wrap}
 .mode-tab{flex:1;min-width:200px;cursor:pointer}
 .mode-tab input{position:absolute;opacity:0;pointer-events:none}
@@ -56,18 +56,47 @@
       <!-- स्पैम हनीपॉट (इंसानों को दिखता नहीं) -->
       <input type="text" name="website" value="" style="display:none" tabindex="-1" autocomplete="off">
 
-      <!-- ============ क. क्षेत्र चयन (सूची से) ============ -->
+      <!-- ============ क. क्षेत्र चयन ============ -->
       <section class="section-card">
         <div class="sec-title">क. चयन करें</div>
 
+        <!-- क.1 प्रांत -->
         <div class="item-block">
           <div class="item-no">क.1</div>
+          <div class="item-body">
+            <div class="field full" id="f_prant">
+              <span class="f-label">प्रांत <span class="req">*</span></span>
+              <div class="mode-tabs">
+                <label class="mode-tab">
+                  <input type="radio" name="prant" value="{{ prant_delhi }}" required>
+                  <span class="tab-card">
+                    <span class="tab-icon">🏙️</span>
+                    <span class="tab-name">{{ prant_delhi }}</span>
+                    <span class="tab-sub">प्रतिभा विकास केंद्र / समिति — सूची से चयन</span>
+                  </span>
+                </label>
+                <label class="mode-tab">
+                  <input type="radio" name="prant" value="{{ prant_anya }}" required>
+                  <span class="tab-card">
+                    <span class="tab-icon">🗺️</span>
+                    <span class="tab-name">{{ prant_anya }}</span>
+                    <span class="tab-sub">प्रांत सूची से चुनें · संभाग-जिला स्वयं लिखें</span>
+                  </span>
+                </label>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- क.2 पंजीकरण का प्रकार (केवल दिल्ली प्रांत) -->
+        <div class="item-block hidden" id="mode_block">
+          <div class="item-no">क.2</div>
           <div class="item-body">
             <div class="field full" id="f_mode">
               <span class="f-label">पंजीकरण का प्रकार <span class="req">*</span></span>
               <div class="mode-tabs">
                 <label class="mode-tab">
-                  <input type="radio" name="mode" value="{{ mode_pvk }}" required>
+                  <input type="radio" name="mode" value="{{ mode_pvk }}">
                   <span class="tab-card">
                     <span class="tab-icon">🏫</span>
                     <span class="tab-name">{{ mode_pvk }}</span>
@@ -75,7 +104,7 @@
                   </span>
                 </label>
                 <label class="mode-tab">
-                  <input type="radio" name="mode" value="{{ mode_samiti }}" required>
+                  <input type="radio" name="mode" value="{{ mode_samiti }}">
                   <span class="tab-card">
                     <span class="tab-icon">🏘️</span>
                     <span class="tab-name">{{ mode_samiti }}</span>
@@ -87,14 +116,15 @@
           </div>
         </div>
 
-        <div class="item-block">
-          <div class="item-no">क.2</div>
+        <!-- क.3 क्षेत्र विवरण — अन्य प्रांत पर तुरंत · दिल्ली में प्रकार चुनने पर -->
+        <div class="item-block hidden" id="area_block">
+          <div class="item-no">क.3</div>
           <div class="item-body">
-            <!-- कैस्केडिंग ड्रॉपडाउन (दोनों प्रकार में संभाग → जिला; आचार्य केवल PVK में) -->
-            <div class="field-grid" id="pick_grid">
+            <!-- दिल्ली: कैस्केडिंग ड्रॉपडाउन (आचार्य केवल PVK में) -->
+            <div class="field-grid hidden" id="pick_grid">
               <div class="field">
                 <span class="f-label">संभाग <span class="req">*</span></span>
-                <select name="sambhag" id="f_sambhag" required>
+                <select name="sambhag" id="f_sambhag" required disabled>
                   <option value="">— संभाग चुनें —</option>
                 </select>
               </div>
@@ -106,9 +136,27 @@
               </div>
               <div class="field full" id="f_acharya_wrap">
                 <span class="f-label">आचार्य का नाम <span class="req">*</span></span>
-                <select name="acharya" id="f_acharya" required disabled>
+                <select name="acharya" id="f_acharya" disabled>
                   <option value="">— पहले जिला चुनें —</option>
                 </select>
+              </div>
+            </div>
+            <!-- अन्य प्रांत: मैनुअल खाने (कोई मैपिंग नहीं) -->
+            <div class="field-grid hidden" id="manual_grid">
+              <div class="field">
+                <span class="f-label">प्रांत का नाम <span class="req">*</span></span>
+                <select id="m_prant" name="prant_other" disabled>
+                  <option value="">— प्रांत चुनें —</option>
+                  {% for p in prant_list %}<option value="{{ p }}">{{ p }}</option>{% endfor %}
+                </select>
+              </div>
+              <div class="field">
+                <span class="f-label">संभाग <span class="req">*</span></span>
+                <input type="text" id="m_sambhag" name="sambhag" placeholder="अपने संभाग का नाम लिखें" disabled>
+              </div>
+              <div class="field">
+                <span class="f-label">जिला <span class="req">*</span></span>
+                <input type="text" id="m_jila" name="jila" placeholder="अपने जिला का नाम लिखें" disabled>
               </div>
             </div>
           </div>
@@ -123,9 +171,9 @@
           <div class="item-no">ख.1</div>
           <div class="item-body">
             <div class="field-grid">
-              <div class="field full" id="f_kendra_wrap">
+              <div class="field full hidden" id="f_kendra_wrap">
                 <span class="f-label">प्र०वि० केन्द्र का नाम <span class="req" id="kendra_req">*</span></span>
-                <input type="text" name="kendra" id="f_kendra" placeholder="आचार्य चुनते ही स्वतः भर जाएगा" required>
+                <input type="text" name="kendra" id="f_kendra" placeholder="आचार्य चुनते ही स्वतः भर जाएगा">
                 <div class="kendra-note hidden" id="kendra_note"></div>
               </div>
               <div class="field">
@@ -161,12 +209,23 @@
 const MAPPING = {{ mapping_json | safe }};
 const MODE_PVK = {{ mode_pvk | tojson }};
 const MODE_SAMITI = {{ mode_samiti | tojson }};
+const PRANT_DELHI = {{ prant_delhi | tojson }};
+const PRANT_ANYA = {{ prant_anya | tojson }};
 
-// ===== कैस्केडिंग: संभाग → जिला → आचार्य =====
+// ===== कैस्केडिंग तत्व =====
 const selS = document.getElementById('f_sambhag');
 const selJ = document.getElementById('f_jila');
 const selA = document.getElementById('f_acharya');
 const acharyaWrap = document.getElementById('f_acharya_wrap');
+const pickGrid = document.getElementById('pick_grid');
+const manualGrid = document.getElementById('manual_grid');
+const areaBlock = document.getElementById('area_block');
+const modeBlock = document.getElementById('mode_block');
+const manualInputs = ['m_prant', 'm_sambhag', 'm_jila'].map(id => document.getElementById(id));
+const kendra = document.getElementById('f_kendra');
+const kendraWrap = document.getElementById('f_kendra_wrap');
+const kendraNote = document.getElementById('kendra_note');
+const kendraReq = document.getElementById('kendra_req');
 
 function fillOptions(sel, items, placeholder, enable){
   sel.innerHTML = '';
@@ -180,96 +239,114 @@ function fillOptions(sel, items, placeholder, enable){
   });
   sel.disabled = !enable;
 }
-fillOptions(selS, Object.keys(MAPPING), '— संभाग चुनें —', true);
-function isSamiti(){ return currentMode() === MODE_SAMITI; }
-selS.addEventListener('change', () => {
-  const sb = selS.value;
-  fillOptions(selJ, sb ? Object.keys(MAPPING[sb] || {}) : [],
-              sb ? '— जिला चुनें —' : '— पहले संभाग चुनें —', !!sb);
-  // जिला समिति मोड में आचार्य हमेशा बंद रहे
-  fillOptions(selA, [], isSamiti() ? '— जिला समिति में लागू नहीं —' : '— पहले जिला चुनें —', false);
-  syncKendra();
-});
-selJ.addEventListener('change', () => {
-  const sb = selS.value, jl = selJ.value;
-  if (isSamiti()){
-    // जिला समिति मोड: आचार्य लागू नहीं — खाली + बंद ही रहे
-    fillOptions(selA, [], '— जिला समिति में लागू नहीं —', false);
-    selA.value = '';
-  } else {
-    fillOptions(selA, jl ? Object.keys(((MAPPING[sb] || {})[jl] || {})) : [],
-                jl ? '— आचार्य चुनें —' : '— पहले जिला चुनें —', !!jl);
-  }
-  syncKendra();
-});
+fillOptions(selS, Object.keys(MAPPING), '— संभाग चुनें —', false);
 
-// ===== प्र०वि० केन्द्र (PVK): आचार्य-चयन पर स्वतः भरें + लॉक =====
-// (मैपिंग में PVK सभी आचार्यों के लिए उपलब्ध — सर्वर पर भी यही अंतिम सत्य)
-const kendra = document.getElementById('f_kendra');
-const kendraWrap = document.getElementById('f_kendra_wrap');
-const kendraNote = document.getElementById('kendra_note');
-const kendraReq = document.getElementById('kendra_req');
-function syncKendra(){
-  if (isSamiti()) return;   // जिला समिति: केन्द्र-खाना syncMode ही संभालता है (बंद+खाली)
-  const sb = selS.value, jl = selJ.value, ac = selA.value;
-  const pvk = (sb && jl && ac) ? ((MAPPING[sb] || {})[jl] || {})[ac] || '' : '';
-  if (pvk){
-    kendra.value = pvk;
-    kendra.readOnly = true;
-    kendra.dataset.auto = '1';
-    kendraNote.textContent = '✅ आचार्य के अनुसार प्र०वि० केन्द्र स्वतः भर गया है।';
-    kendraNote.className = 'kendra-note note-delhi';
-  } else {
-    kendra.readOnly = true;
-    kendra.value = '';
-    kendra.dataset.auto = '';
-    kendraNote.textContent = '';
-    kendraNote.className = 'kendra-note hidden';
-  }
+function currentPrant(){
+  const p = document.querySelector('input[name="prant"]:checked');
+  return p ? p.value : '';
 }
-selA.addEventListener('change', syncKendra);
-
-// ===== पंजीकरण-प्रकार टैब: PVK / जिला समिति =====
 function currentMode(){
   const m = document.querySelector('input[name="mode"]:checked');
   return m ? m.value : '';
 }
-function syncMode(){
-  const mode = currentMode();
-  const isPvk = mode === MODE_PVK;
-  const isSamiti = mode === MODE_SAMITI;
-  // आचार्य: केवल PVK प्रकार में सक्रिय · जिला समिति में अक्षम (छिपा + साफ़)
-  acharyaWrap.classList.toggle('acharya-off', isSamiti);
-  if (isSamiti){
-    fillOptions(selA, [], '— जिला समिति में लागू नहीं —', false);
-    selA.removeAttribute('required');
-    selA.value = '';
-  } else {
+function isPvk(){ return currentPrant() === PRANT_DELHI && currentMode() === MODE_PVK; }
+function isSamiti(){ return currentPrant() === PRANT_DELHI && currentMode() === MODE_SAMITI; }
+
+// ===== संभाग/जिला कैस्केड (केवल दिल्ली) =====
+selS.addEventListener('change', () => {
+  const sb = selS.value;
+  fillOptions(selJ, sb ? Object.keys(MAPPING[sb] || {}) : [],
+              sb ? '— जिला चुनें —' : '— पहले संभाग चुनें —', !!sb);
+  refreshAcharya();
+  syncKendra();
+});
+selJ.addEventListener('change', () => {
+  refreshAcharya();
+  syncKendra();
+});
+
+// ===== आचार्य: केवल PVK प्रकार में सक्रिय =====
+function refreshAcharya(){
+  if (isPvk()){
+    const sb = selS.value, jl = selJ.value;
+    fillOptions(selA, jl ? Object.keys(((MAPPING[sb] || {})[jl] || {})) : [],
+                jl ? '— आचार्य चुनें —' : '— पहले जिला चुनें —', !!jl);
     selA.required = true;
-    fillOptions(selA, [], '— पहले जिला चुनें —', false);
-    if (selJ.value){
-      const sb = selS.value, jl = selJ.value;
-      fillOptions(selA, Object.keys(((MAPPING[sb] || {})[jl] || {})), '— आचार्य चुनें —', true);
-    }
-  }
-  // प्र०वि० केन्द्र: PVK में स्वतः+लॉक · जिला समिति में अक्षम (खाली)
-  kendraWrap.classList.toggle('kendra-off', isSamiti);
-  if (isSamiti){
-    kendra.value = '';
-    kendra.disabled = true;
-    kendra.removeAttribute('required');
-    kendraReq.classList.add('hidden');
-    kendraNote.textContent = '🚫 जिला समिति प्रकार में प्र०वि० केन्द्र लागू नहीं — यह खाना अपने-आप बंद है।';
-    kendraNote.className = 'kendra-note note-other';
   } else {
+    fillOptions(selA, [], isSamiti() ? '— समिति में लागू नहीं —' : '— पहले प्रकार चुनें —', false);
+    selA.value = '';
+    selA.removeAttribute('required');
+  }
+  acharyaWrap.classList.toggle('acharya-off', !isPvk());
+}
+selA.addEventListener('change', syncKendra);
+
+// ===== प्र०वि० केन्द्र: PVK में आचार्य-चयन पर स्वतः + लॉक =====
+function syncKendra(){
+  if (!isPvk()) return;
+  const sb = selS.value, jl = selJ.value, ac = selA.value;
+  const pvk = (sb && jl && ac) ? ((MAPPING[sb] || {})[jl] || {})[ac] || '' : '';
+  kendra.value = pvk;
+  kendra.readOnly = true;
+  kendra.dataset.auto = pvk ? '1' : '';
+  kendraNote.textContent = pvk ? '✅ आचार्य के अनुसार प्र०वि० केन्द्र स्वतः भर गया है।' : '';
+  kendraNote.className = pvk ? 'kendra-note note-delhi' : 'kendra-note hidden';
+}
+
+// ===== मुख्य समन्वय: प्रांत × प्रकार =====
+function syncAll(){
+  const p = currentPrant(), m = currentMode();
+  const isDelhi = p === PRANT_DELHI, isAnya = p === PRANT_ANYA;
+  const delhiModeChosen = isDelhi && (m === MODE_PVK || m === MODE_SAMITI);
+
+  // क.2 प्रकार-ब्लॉक — केवल दिल्ली प्रांत पर
+  modeBlock.classList.toggle('hidden', !isDelhi);
+  if (isAnya){
+    document.querySelectorAll('input[name="mode"]').forEach(r => r.checked = false);
+  }
+
+  // क.3 — अन्य प्रांत पर तुरंत (मैनुअल) · दिल्ली में प्रकार चुनने पर ही (कैस्केड)
+  areaBlock.classList.toggle('hidden', !(isAnya || delhiModeChosen));
+  pickGrid.classList.toggle('hidden', !delhiModeChosen);
+  manualGrid.classList.toggle('hidden', !isAnya);
+
+  // दिल्ली कैस्केड select
+  selS.disabled = !delhiModeChosen;
+  selJ.disabled = !delhiModeChosen || !selS.value;
+  refreshAcharya();
+
+  // अन्य प्रांत मैनुअल खाने
+  manualInputs.forEach(t => {
+    t.disabled = !isAnya;
+    if (isAnya) t.required = true;
+    else { t.removeAttribute('required'); t.value = ''; }
+  });
+
+  // प्र०वि० केन्द्र: PVK = दिखे+लॉक · समिति = दिखे पर बंद · अन्य = पूर्ण छिपा
+  kendraWrap.classList.toggle('hidden', isAnya || (!isDelhi));
+  kendraWrap.classList.toggle('kendra-off', isSamiti());
+  if (isPvk()){
     kendra.disabled = false;
     kendra.required = true;
     kendraReq.classList.remove('hidden');
     syncKendra();
+  } else {
+    kendra.value = '';
+    kendra.disabled = true;
+    kendra.removeAttribute('required');
+    if (isSamiti()){
+      kendraReq.classList.add('hidden');
+      kendraNote.textContent = '🚫 समिति प्रकार में प्र०वि० केन्द्र लागू नहीं — यह खाना अपने-आप बंद है।';
+      kendraNote.className = 'kendra-note note-other';
+    } else {
+      kendraNote.textContent = '';
+      kendraNote.className = 'kendra-note hidden';
+    }
   }
 }
-document.querySelectorAll('input[name="mode"]').forEach(r => r.addEventListener('change', syncMode));
-syncMode();
+document.querySelectorAll('input[name="prant"]').forEach(r => r.addEventListener('change', syncAll));
+document.querySelectorAll('input[name="mode"]').forEach(r => r.addEventListener('change', syncAll));
+syncAll();
 
 // ===== मोबाइल: केवल अंक, अधिकतम 10 =====
 const mob = document.getElementById('f_mobile');
@@ -283,11 +360,17 @@ document.getElementById('surveyForm').addEventListener('submit', function(e){
     if (f) f.classList.toggle('q-error', bad);
     if (bad) ok = false;
   };
-  // रेडियो: पंजीकरण का प्रकार
-  const modeField = document.getElementById('f_mode');
-  const modeSel = document.querySelector('input[name="mode"]:checked');
-  if (!modeSel){ modeField.classList.add('q-error'); ok = false; } else modeField.classList.remove('q-error');
-  // बाकी ज़रूरी खाने (disabled/छिपे खाने छोड़ें — जिला-समिति में आचार्य/केन्द्र लागू नहीं)
+  // रेडियो: प्रांत
+  const prantField = document.getElementById('f_prant');
+  const prantSel = document.querySelector('input[name="prant"]:checked');
+  if (!prantSel){ prantField.classList.add('q-error'); ok = false; } else prantField.classList.remove('q-error');
+  // रेडियो: प्रकार (केवल दिल्ली में)
+  if (prantSel && prantSel.value === PRANT_DELHI){
+    const modeField = document.getElementById('f_mode');
+    const modeSel = document.querySelector('input[name="mode"]:checked');
+    if (!modeSel){ modeField.classList.add('q-error'); ok = false; } else modeField.classList.remove('q-error');
+  }
+  // बाकी ज़रूरी खाने (disabled/छिपे खाने छोड़ें)
   this.querySelectorAll('select[required], input[required]').forEach(el => {
     if (el.type === 'radio' || el.disabled) return;
     const f = el.closest('.field');

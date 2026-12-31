@@ -87,7 +87,7 @@
             </div>
           </div>
         </div>
-        <!-- जिला समिति -->
+        <!-- समिति -->
         <div class="item-block" style="margin:0">
           <div class="item-body">
             <h3 style="margin:0 0 8px;font-size:16px">🏘️ {{ mode_samiti }}</h3>
@@ -96,6 +96,20 @@
               <select id="dl_sam_sambhag" class="dl-sel"><option value="">— संभाग चुनें —</option></select>
               <select id="dl_sam_jila" class="dl-sel" disabled><option value="">— पहले संभाग चुनें —</option></select>
               <button type="button" class="btn-primary" id="dl_sam_btn" disabled>⬇ चयनित जिला की Excel</button>
+            </div>
+          </div>
+        </div>
+        <!-- अन्य प्रांत -->
+        <div class="item-block" style="margin:0">
+          <div class="item-body">
+            <h3 style="margin:0 0 8px;font-size:16px">🗺️ {{ mode_anya }}</h3>
+            <a href="{{ export_anya_url }}" class="btn-green" style="display:inline-block;margin-bottom:10px">⬇ पूरी Excel (प्रांत-वार शीटें + सारांश)</a>
+            <div style="display:flex;flex-direction:column;gap:6px">
+              <select id="dl_anya_prant" class="dl-sel">
+                <option value="">— प्रांत चुनें —</option>
+                {% for p in prant_list %}<option value="{{ p }}">{{ p }}</option>{% endfor %}
+              </select>
+              <button type="button" class="btn-primary" id="dl_anya_btn" disabled>⬇ चयनित प्रांत की Excel</button>
             </div>
           </div>
         </div>
@@ -128,8 +142,8 @@
       <div class="rank-grid">
         <div class="rank-card"><h4>🏫 शीर्ष 5 प्र०वि० केन्द्र</h4><div id="pvkTop"></div></div>
         <div class="rank-card"><h4>🏫 निम्न 5 प्र०वि० केन्द्र</h4><div id="pvkBottom"></div></div>
-        <div class="rank-card"><h4>🏘️ शीर्ष 5 जिला (जिला समिति)</h4><div id="samTop"></div></div>
-        <div class="rank-card"><h4>🏘️ निम्न 5 जिला (जिला समिति)</h4><div id="samBottom"></div></div>
+        <div class="rank-card"><h4>🏘️ शीर्ष 5 जिला (समिति)</h4><div id="samTop"></div></div>
+        <div class="rank-card"><h4>🏘️ निम्न 5 जिला (समिति)</h4><div id="samBottom"></div></div>
       </div>
     </div>
 
@@ -195,9 +209,9 @@ function renderAll(){ renderSummary(); renderTracker(); renderRanks(); renderJil
 /* ===== 1+2) कुल + प्रकार-वार ===== */
 function renderSummary(){
   let html = `<div class="sum-card"><div class="sum-num">${DATA.total}</div><div class="sum-lbl">कुल पंजीकरण</div></div>`;
+  const ICONS = {"{{ mode_pvk }}": "🏫", "{{ mode_samiti }}": "🏘️", "{{ mode_anya }}": "🗺️"};
   (DATA.mode_counts || []).forEach(m => {
-    const ico = m.name === "{{ mode_pvk }}" ? "🏫" : "🏘️";
-    html += `<div class="sum-card"><div class="sum-num">${m.count}</div><div class="sum-lbl">${ico} ${esc(m.name)}</div></div>`;
+    html += `<div class="sum-card"><div class="sum-num">${m.count}</div><div class="sum-lbl">${ICONS[m.name] || "📋"} ${esc(m.name)}</div></div>`;
   });
   document.getElementById('sumGrid').innerHTML = html;
 }
@@ -282,6 +296,7 @@ const DL_BASE = {{ export_base | tojson }};
 const DL_KEY = {{ url_key_json | safe }};
 const DL_MODE_PVK = {{ mode_pvk | tojson }};
 const DL_MODE_SAMITI = {{ mode_samiti | tojson }};
+const DL_MODE_ANYA = {{ mode_anya | tojson }};
 
 function dlFill(sel, items, placeholder, enable){
   sel.innerHTML = '';
@@ -320,7 +335,7 @@ pvBtn.addEventListener('click', () => {
   if (pvK.value) window.location.href = dlUrl({ mode: DL_MODE_PVK, kendra: pvK.value });
 });
 
-// — जिला समिति: संभाग → जिला —
+// — समिति: संभाग → जिला —
 const smS = document.getElementById('dl_sam_sambhag');
 const smJ = document.getElementById('dl_sam_jila');
 const smBtn = document.getElementById('dl_sam_btn');
@@ -333,6 +348,14 @@ smS.addEventListener('change', () => {
 smJ.addEventListener('change', () => { smBtn.disabled = !smJ.value; });
 smBtn.addEventListener('click', () => {
   if (smJ.value) window.location.href = dlUrl({ mode: DL_MODE_SAMITI, jila: smJ.value });
+});
+
+// — अन्य प्रांत: प्रांत-नाम (सूची से) —
+const anP = document.getElementById('dl_anya_prant');
+const anBtn = document.getElementById('dl_anya_btn');
+anP.addEventListener('change', () => { anBtn.disabled = !anP.value; });
+anBtn.addEventListener('click', () => {
+  if (anP.value) window.location.href = dlUrl({ mode: DL_MODE_ANYA, prant: anP.value });
 });
 
 // ===== खोज-आधारित डिलीट (ताज़ा 50 मेल + 🗑) =====
